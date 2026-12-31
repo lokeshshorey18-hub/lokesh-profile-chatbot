@@ -37,7 +37,7 @@ const trees=document.getElementById('trees');[['3%','5%','72px'],['12%','0%','55
 const chatbox=document.getElementById('chatbox'),log=document.getElementById('log');document.getElementById('launch').onclick=()=>{chatbox.hidden=!chatbox.hidden};document.getElementById('chatclose').onclick=()=>chatbox.hidden=true;function bubble(t,who='bot'){const b=document.createElement('div');b.className='bubble '+who;b.textContent=t;log.appendChild(b);log.scrollTop=log.scrollHeight}
 // Set this to your deployed Cloudflare Worker endpoint.
 // Never put an AI provider API key in this public HTML file.
-const CHATBOT_API_URL = 'https://lokesh-ai-chatbot.lokesh-shorey18.workers.dev/chat';
+const CHATBOT_API_URL = "https://lokesh-ai-chatbot.lokesh-shorey18.workers.dev/chat";
 let chatBusy = false;
 async function answer(q) {
   if (CHATBOT_API_URL.includes('YOUR-WORKER')) {
@@ -49,8 +49,17 @@ async function answer(q) {
     body: JSON.stringify({message: q})
   });
   if (!response.ok) throw new Error('The AI service is unavailable (HTTP ' + response.status + ').');
-  const data = await response.json();
-  if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI service returned an invalid response.');
+const contentType =
+  response.headers.get("content-type") || "";
+
+if (!contentType.includes("application/json")) {
+  throw new Error(
+    "The chatbot backend returned HTML instead of JSON. " +
+    "Check your Cloudflare Worker URL and deployment."
+  );
+}
+
+const data = await response.json();  if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI service returned an invalid response.');
   return data.reply;
 }
 async function ask(q) {
