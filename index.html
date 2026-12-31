@@ -37,7 +37,7 @@ const trees=document.getElementById('trees');[['3%','5%','72px'],['12%','0%','55
 const chatbox=document.getElementById('chatbox'),log=document.getElementById('log');document.getElementById('launch').onclick=()=>{chatbox.hidden=!chatbox.hidden};document.getElementById('chatclose').onclick=()=>chatbox.hidden=true;function bubble(t,who='bot'){const b=document.createElement('div');b.className='bubble '+who;b.textContent=t;log.appendChild(b);log.scrollTop=log.scrollHeight}
 // Set this to your deployed Cloudflare Worker endpoint.
 // Never put an AI provider API key in this public HTML file.
-const CHATBOT_API_URL = 'https://lokesh-ai-chatbot.YOUR-SUBDOMAIN.workers.dev/chat';
+const CHATBOT_API_URL = 'https://lokesh-ai-chatbot.lokesh-shorey18.workers.dev/chat';
 let chatBusy = false;
 async function answer(q) {
   if (CHATBOT_API_URL.includes('YOUR-WORKER')) {
