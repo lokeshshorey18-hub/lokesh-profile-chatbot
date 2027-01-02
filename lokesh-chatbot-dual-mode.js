@@ -19,8 +19,19 @@ function close(){picker.hidden=true;pending='';}
 function choose(q){if(busy)return;pending=q;picker.querySelector('#modeQuestion').textContent='Question: '+q+'\nChoose how to answer. Remaining AI allowance: not available from the API.';picker.hidden=false;}
 form.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();const q=input.value.trim();if(!q||busy)return;input.value='';bubble(q,'user');choose(q);},true);
 // Capture click on existing suggested questions, which previously called the AI directly.
-document.querySelectorAll('[data-q]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();const q=el.dataset.q;if(q){bubble(q,'user');choose(q);}},true));
-picker.querySelector('#smartChoice').addEventListener('click',()=>{if(!pending)return;bubble(smart(pending));usage.textContent='Smart Search: 0 AI tokens consumed. Account-wide AI allowance unchanged (balance unavailable).';close();});
+document.querySelectorAll('[data-q]:not(#jdopen)').forEach(el => {
+  el.addEventListener('click', e => {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+
+    const q = el.dataset.q;
+
+    if (q) {
+      bubble(q, 'user');
+      choose(q);
+    }
+  }, true);
+});picker.querySelector('#smartChoice').addEventListener('click',()=>{if(!pending)return;bubble(smart(pending));usage.textContent='Smart Search: 0 AI tokens consumed. Account-wide AI allowance unchanged (balance unavailable).';close();});
 picker.querySelector('#aiChoice').addEventListener('click',async()=>{if(!pending||busy)return;const q=pending;busy=true;picker.querySelectorAll('button').forEach(b=>b.disabled=true);const before=totalUsed;usage.textContent='Before AI search: '+before+' reported tokens used in this browser session. Remaining account allowance: unavailable.';
 try{const res=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q})});const type=res.headers.get('content-type')||'';if(!type.includes('application/json'))throw Error('Backend returned HTML, not JSON.');const data=await res.json();if(!res.ok)throw Error(data.error||'HTTP '+res.status);bubble(data.reply||'No response received.');const u=data.usage||{};const n=Number.isFinite(u.total_tokens)?u.total_tokens:(Number.isFinite(u.input_tokens)&&Number.isFinite(u.output_tokens)?u.input_tokens+u.output_tokens:null);if(n!==null)totalUsed+=n;usage.textContent='Before: '+before+' reported session tokens used\nThis AI answer: '+(n??'not reported')+' tokens\nAfter: '+totalUsed+' reported session tokens used'+(n===null?' (incomplete)':'')+'\nRemaining account-wide allowance: unavailable.';
 }catch(err){bubble('AI Search failed: '+err.message+' Try Smart Search.');usage.textContent='AI usage could not be confirmed. Remaining allowance: unavailable.';}finally{busy=false;picker.querySelectorAll('button').forEach(b=>b.disabled=false);close();}});
