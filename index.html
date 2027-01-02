@@ -62,16 +62,12 @@ if (!contentType.includes("application/json")) {
 const data = await response.json();  if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI service returned an invalid response.');
   return data.reply;
 }
-async function ask(q) {
-  if (chatBusy) return;
-  chatBusy = true;
-  bubble(q, 'user');
-  const form = document.getElementById('chatForm');
-  const send = form.querySelector('button');
-  if (send) send.disabled = true;
-  try { bubble(await answer(q)); }
-  catch (err) { bubble(err.message || 'Unable to connect to the chatbot. Please try again later.'); }
-  finally { chatBusy = false; if (send) send.disabled = false; }
+function ask(q) {
+  if (typeof window.dualSearchAsk === 'function') {
+    window.dualSearchAsk(q);
+  } else {
+    bubble('Search options are loading. Please try again.');
+  }
 }
 document.getElementById('chatForm').onsubmit=e=>{e.preventDefault();const q=document.getElementById('question');if(q.value.trim())ask(q.value.trim());q.value=''};document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>ask(b.dataset.q));const jd=document.getElementById('jd'),jdtext=document.getElementById('jdtext');document.getElementById('jdopen').onclick=()=>{jd.hidden=false;jdtext.focus()};document.getElementById('jdcancel').onclick=()=>jd.hidden=true;document.getElementById('jdfile').onchange=async e=>{let f=e.target.files[0];if(f&&f.size<1e6&&/\.(txt|md|csv)$/i.test(f.name))jdtext.value=await f.text();else bubble('Use a text JD under 1 MB, or paste its text.')};document.getElementById('jdanalyze').onclick=()=>{let text=jdtext.value.toLowerCase();if(text.length<80){bubble('Please provide a fuller job description (at least 80 characters).');return}let skills=['technical writing','editing','knowledge management','dita','api','agile','jira','confluence','ai','documentation','team leadership','madcap','seo','project management','sql','react','kubernetes'];let matched=skills.filter(k=>text.includes(k));let supported=matched.filter(k=>!['sql','react','kubernetes'].includes(k));if(matched.length<2){bubble('Not enough recognizable requirements for a meaningful comparison.');return}bubble('Indicative JD alignment: '+Math.round(100*supported.length/matched.length)+'%\nMatched areas: '+supported.join(', ')+(matched.length>supported.length?'\nNot evidenced: '+matched.filter(k=>!supported.includes(k)).join(', '):'')+'\nThis is a limited keyword comparison, not an ATS score or hiring prediction.');jd.hidden=true};
 // Additional resume details, appended without replacing existing content.
@@ -108,13 +104,16 @@ const facts=[[/\b(fis|fintech)\b/, 'At FIS Global, Lokesh leads five writers, cr
 return (facts.find(([r])=>r.test(t))||[])[1]||'I can answer questions about Lokesh’s experience, employers, tools, AI work, awards, education and contact details. For a more detailed synthesis, select AI Search.';}
 function close(){picker.hidden=true;pending='';}
 function choose(q){if(busy)return;pending=q;picker.querySelector('#modeQuestion').textContent='Question: '+q+'\nChoose how to answer. Remaining AI allowance: not available from the API.';picker.hidden=false;log.scrollTop=log.scrollHeight;}
-form.addEventListener('submit',e=>{e.preventDefault();e.stopImmediatePropagation();const q=input.value.trim();if(!q||busy)return;input.value='';bubble(q,'user');choose(q);},true);
-// Capture click on existing suggested questions, which previously called the AI directly.
-document.querySelectorAll('[data-q]').forEach(el=>el.addEventListener('click',e=>{e.preventDefault();e.stopImmediatePropagation();const q=el.dataset.q;if(q){bubble(q,'user');choose(q);}},true));
+// Use the existing form and suggested-question handlers; one route, no competing listeners.
+window.dualSearchAsk = q => {
+  if (!q || busy) return;
+  bubble(q, 'user');
+  choose(q);
+};
 picker.querySelector('#smartChoice').addEventListener('click',()=>{if(!pending)return;bubble(smart(pending));usage.textContent='Smart Search: 0 AI tokens consumed. Account-wide AI allowance unchanged (balance unavailable).';close();});
 picker.querySelector('#aiChoice').addEventListener('click',async()=>{if(!pending||busy)return;const q=pending;busy=true;picker.querySelectorAll('button').forEach(b=>b.disabled=true);const before=totalUsed;usage.textContent='Before AI search: '+before+' reported tokens used in this browser session. Remaining account allowance: unavailable.';
-try{const res=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q})});const type=res.headers.get('content-type')||'';if(!type.includes('application/json'))throw Error('Backend returned HTML, not JSON.');const data=await res.json();if(!res.ok)throw Error(data.error||'HTTP '+res.status);bubble(data.reply||'No response received.');const u=data.usage||{};const n=Number.isFinite(u.total_tokens)?u.total_tokens:(Number.isFinite(u.input_tokens)&&Number.isFinite(u.output_tokens)?u.input_tokens+u.output_tokens:null);if(n!==null)totalUsed+=n;usage.textContent='Before: '+before+' reported session tokens used\nThis AI answer: '+(n??'not reported')+' tokens\nAfter: '+totalUsed+' reported session tokens used'+(n===null?' (incomplete)':'')+'\nRemaining account-wide allowance: unavailable.';
-}catch(err){bubble('AI Search failed: '+err.message+' Try Smart Search.');usage.textContent='AI usage could not be confirmed. Remaining allowance: unavailable.';}finally{busy=false;picker.querySelectorAll('button').forEach(b=>b.disabled=false);close();}});
+try{const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);let res;try{res=await fetch(API,{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:q})});}finally{clearTimeout(timer);}if(res.redirected && /(?:opendns\.com|cloudflareaccess\.com|blockpage)/i.test(res.url))throw Error('The Cloudflare AI is restricted by your admin');const type=res.headers.get('content-type')||'';if(!type.includes('application/json'))throw Error('Backend returned HTML, not JSON.');const data=await res.json();if(!res.ok)throw Error(data.error||'HTTP '+res.status);bubble(data.reply||'No response received.');const u=data.usage||{};const n=Number.isFinite(u.total_tokens)?u.total_tokens:(Number.isFinite(u.input_tokens)&&Number.isFinite(u.output_tokens)?u.input_tokens+u.output_tokens:null);if(n!==null)totalUsed+=n;usage.textContent='Before: '+before+' reported session tokens used\nThis AI answer: '+(n??'not reported')+' tokens\nAfter: '+totalUsed+' reported session tokens used'+(n===null?' (incomplete)':'')+'\nRemaining account-wide allowance: unavailable.';
+}catch(err){bubble((err.name==='AbortError' ? 'AI request timed out. Please try again or use Smart Search.' : err instanceof TypeError ? 'Cloudflare AI could not be reached. Your network administrator may be restricting access. Try Smart Search.' : err.message === 'The Cloudflare AI is restricted by your admin' ? err.message + '. Try Smart Search.' : 'AI Search failed: '+err.message+' Try Smart Search.'));usage.textContent='AI usage could not be confirmed. Remaining allowance: unavailable.';}finally{busy=false;picker.querySelectorAll('button').forEach(b=>b.disabled=false);close();}});
 })();
 
 </script>
@@ -143,11 +142,11 @@ try{
 // extract, not full-document AI analysis. For complete JD analysis, extend backend.
 const keyLines=jd.split(/[\n.!?]+/).map(s=>s.trim()).filter(Boolean);const summary=keyLines.slice(0,12).join('; ').slice(0,255);
 const prompt=('Compare Lokesh Shorey portfolio to JD excerpt. List matches, gaps, and an indicative alignment score with caveats. JD: '+summary).slice(0,400);
-const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt})});
-if(!(response.headers.get('content-type')||'').includes('application/json'))throw Error('Backend did not return JSON');const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);
+const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),20000);let response;try{response=await fetch(endpoint,{signal:controller.signal,method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:prompt})});}finally{clearTimeout(timer);}
+if(response.redirected && /(?:opendns\.com|cloudflareaccess\.com|blockpage)/i.test(response.url))throw Error('The Cloudflare AI is restricted by your admin');if(!(response.headers.get('content-type')||'').includes('application/json'))throw Error('Backend did not return JSON');const data=await response.json();if(!response.ok)throw Error(data.error||'HTTP '+response.status);
 const u=data.usage||{};const n=Number.isFinite(u.total_tokens)?u.total_tokens:(Number.isFinite(u.input_tokens)&&Number.isFinite(u.output_tokens)?u.input_tokens+u.output_tokens:null);
 bubble('AI JD analysis (excerpt only):\n'+(data.reply||'No response')+'\nAI tokens for this request: '+(n===null?'not reported':n)+'.\nRemaining Cloudflare allowance: unavailable. This is not a verified ATS score.');choice.hidden=true;
-}catch(err){status.textContent='AI analysis failed: '+err.message+'. Smart Search remains available.';}finally{busy=false;choice.querySelectorAll('button').forEach(b=>b.disabled=false);}
+}catch(err){status.textContent=(err.name==='AbortError' ? 'AI analysis timed out. Please retry or use Smart Search.' : err instanceof TypeError ? 'Cloudflare AI could not be reached. Your network administrator may be restricting access. Smart Search remains available.' : err.message === 'The Cloudflare AI is restricted by your admin' ? err.message + '. Smart Search remains available.' : 'AI analysis failed: '+err.message+'. Smart Search remains available.');}finally{busy=false;choice.querySelectorAll('button').forEach(b=>b.disabled=false);}
 });
 })();
 
